@@ -24,16 +24,19 @@ input{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #ccc;border-rad
 .qty button{padding:6px 13px}
 .muted{color:#666;font-size:13px}
 .total{font-size:20px;font-weight:bold}
-#pesan{white-space:pre-wrap;font-size:14px}
+#pesan,#hasilStatus{white-space:pre-wrap;font-size:14px;line-height:1.7}
+.status-card{background:#f0f8f4;padding:12px;border-radius:8px;margin-top:10px}
 </style>
 </head>
 <body>
+
 <header>
 <h1>Pesan Antar Yana</h1>
 <div>Belanja mudah, diantar sampai rumah</div>
 </header>
 
 <main>
+
 <section>
 <h2>Katalog Produk</h2>
 <div id="katalog">Memuat produk...</div>
@@ -46,36 +49,60 @@ input{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #ccc;border-rad
 </section>
 
 <section>
+<h2>Cek Status Pesanan</h2>
+<p class="muted">Masukkan nomor pesanan untuk melihat perkembangan pesanan Anda.</p>
+<input id="nomorPesanan" placeholder="Masukkan nomor pesanan">
+<button id="tombolCek" onclick="cekStatus()">Cek Pesanan</button>
+<div id="hasilStatus"></div>
+</section>
+
+<section>
 <h2>Data Pengantaran</h2>
+
 <label>Nama penerima</label>
 <input id="nama" placeholder="Nama lengkap">
+
 <label>Nomor WhatsApp</label>
 <input id="wa" placeholder="Contoh: 081234567890" inputmode="tel">
+
 <label>Alamat lengkap</label>
 <input id="alamat" placeholder="Alamat tujuan pengantaran">
+
 <label>Jarak dari toko (km)</label>
 <input id="jarak" type="number" min="0" max="10" step="0.1" placeholder="Contoh: 2">
 
 <p class="muted">Ongkir dihitung berdasarkan jarak. Ongkir dikenakan satu kali untuk pesanan dari beberapa toko.</p>
+
 <button id="checkout" onclick="checkout()">Buat Pesanan</button>
 <div id="pesan"></div>
 </section>
+
 </main>
 
 <script>
 const SUPABASE_URL = "https://dtyjghzhngzindwckdoc.supabase.co";
 const SUPABASE_KEY = "sb_publishable_54uYnGX6fa4U1d4opQxjXA_rNdw1VXV";
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const db = window.supabase.createClient(
+ SUPABASE_URL,
+ SUPABASE_KEY
+);
 
 let produk = [];
 let keranjang = {};
 
 function rupiah(n){
- return new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n||0);
+ return new Intl.NumberFormat("id-ID",{
+  style:"currency",
+  currency:"IDR",
+  maximumFractionDigits:0
+ }).format(n||0);
 }
 
+// MEMUAT KATALOG
 async function muatKatalog(){
  const area=document.getElementById("katalog");
+
  const {data,error}=await db.from("katalog_yana")
  .select("produk_id,nama_produk,harga,stok,pedagang_id,nama_toko")
  .order("nama_toko")
@@ -85,97 +112,189 @@ async function muatKatalog(){
   area.textContent="Katalog belum bisa dimuat: "+error.message;
   return;
  }
+
  produk=data||[];
+
  if(!produk.length){
   area.textContent="Belum ada produk tersedia.";
   return;
  }
 
  area.innerHTML="";
+
  produk.forEach(p=>{
   const div=document.createElement("div");
   div.className="product";
+
   const judul=document.createElement("b");
   judul.textContent=p.nama_produk;
+
   const toko=document.createElement("div");
   toko.className="muted";
   toko.textContent=p.nama_toko;
+
   const harga=document.createElement("div");
   harga.className="price";
   harga.textContent=rupiah(p.harga);
+
   const stok=document.createElement("div");
   stok.className="muted";
   stok.textContent="Stok: "+(p.stok??0);
+
   const btn=document.createElement("button");
   btn.textContent="Tambah ke keranjang";
   btn.disabled=(p.stok??0)<1;
   btn.onclick=()=>tambah(p.produk_id);
+
   div.append(judul,toko,harga,stok,btn);
   area.appendChild(div);
  });
 }
 
+// TAMBAH PRODUK
 function tambah(id){
  const p=produk.find(x=>x.produk_id===id);
  if(!p)return;
+
  const jumlah=keranjang[id]||0;
+
  if(jumlah>=(p.stok??0)){
   alert("Jumlah melebihi stok.");
   return;
  }
+
  keranjang[id]=jumlah+1;
  gambarKeranjang();
 }
 
+// UBAH JUMLAH
 function ubahJumlah(id,selisih){
  const p=produk.find(x=>x.produk_id===id);
  if(!p)return;
+
  const baru=(keranjang[id]||0)+selisih;
+
  if(baru<=0)delete keranjang[id];
  else if(baru<=(p.stok??0))keranjang[id]=baru;
  else alert("Jumlah melebihi stok.");
+
  gambarKeranjang();
 }
 
+// TAMPILKAN KERANJANG
 function gambarKeranjang(){
  const area=document.getElementById("keranjang");
  area.innerHTML="";
+
  let total=0;
  let ada=false;
 
  produk.forEach(p=>{
   const j=keranjang[p.produk_id]||0;
   if(!j)return;
+
   ada=true;
   total+=Number(p.harga)*j;
+
   const div=document.createElement("div");
   div.className="product";
+
   const nama=document.createElement("b");
   nama.textContent=p.nama_produk;
+
   const harga=document.createElement("div");
   harga.textContent=rupiah(p.harga)+" × "+j;
+
   const kontrol=document.createElement("div");
   kontrol.className="qty";
+
   const kurang=document.createElement("button");
   kurang.textContent="−";
   kurang.onclick=()=>ubahJumlah(p.produk_id,-1);
+
   const angka=document.createElement("span");
   angka.textContent=j;
+
   const tambahBtn=document.createElement("button");
   tambahBtn.textContent="+";
   tambahBtn.onclick=()=>ubahJumlah(p.produk_id,1);
+
   kontrol.append(kurang,angka,tambahBtn);
   div.append(nama,harga,kontrol);
   area.appendChild(div);
  });
 
  if(!ada)area.textContent="Keranjang masih kosong.";
+
  document.getElementById("total").textContent=rupiah(total);
 }
 
+// CEK STATUS PESANAN
+async function cekStatus(){
+ const tombol=document.getElementById("tombolCek");
+ const hasil=document.getElementById("hasilStatus");
+
+ const id=document.getElementById("nomorPesanan").value.trim();
+
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){
+  alert("Masukkan nomor pesanan yang benar.");
+  return;
+ }
+
+ tombol.disabled=true;
+ hasil.textContent="Sedang memeriksa pesanan...";
+
+ try{
+  const {data,error}=await db.rpc("cek_pesanan",{
+   p_id:id
+  });
+
+  if(error)throw error;
+
+  if(!data||data.length===0){
+   hasil.textContent="Pesanan tidak ditemukan. Periksa kembali nomor pesanan.";
+   return;
+  }
+
+  hasil.innerHTML="";
+
+  data.forEach(p=>{
+   const card=document.createElement("div");
+   card.className="status-card";
+
+   const nama=document.createElement("b");
+   nama.textContent="Toko: "+(p.nama_toko||"Toko");
+
+   const status=document.createElement("p");
+   status.textContent="Status: "+p.status;
+
+   const total=document.createElement("p");
+   total.textContent="Total belanja: "+rupiah(p.total_harga);
+
+   const ongkir=document.createElement("p");
+   ongkir.textContent="Ongkos kirim: "+rupiah(p.ongkir);
+
+   const waktu=document.createElement("p");
+   waktu.className="muted";
+   waktu.textContent="Waktu pesanan: "+
+    (p.created_at?new Date(p.created_at).toLocaleString("id-ID"):"-");
+
+   card.append(nama,status,total,ongkir,waktu);
+   hasil.appendChild(card);
+  });
+
+ }catch(e){
+  hasil.textContent="Gagal memeriksa pesanan: "+(e.message||"Terjadi kesalahan.");
+ }finally{
+  tombol.disabled=false;
+ }
+}
+
+// PEMBUATAN PESANAN
 async function checkout(){
  const tombol=document.getElementById("checkout");
  const pesan=document.getElementById("pesan");
+
  const nama=document.getElementById("nama").value.trim();
  const wa=document.getElementById("wa").value.trim();
  const alamat=document.getElementById("alamat").value.trim();
@@ -186,19 +305,45 @@ async function checkout(){
   jumlah:jumlah
  }));
 
- if(!items.length){alert("Keranjang masih kosong.");return;}
- if(nama.length<2){alert("Nama belum valid.");return;}
- if(!/^(\\+62|62|0)8[0-9]{7,12}$/.test(wa)){alert("Nomor WhatsApp belum valid.");return;}
- if(alamat.length<10){alert("Alamat terlalu singkat.");return;}
- if(!Number.isFinite(jarak)||jarak<0||jarak>10){alert("Jarak harus antara 0 sampai 10 km.");return;}
+ if(!items.length){
+  alert("Keranjang masih kosong.");
+  return;
+ }
+
+ if(nama.length<2){
+  alert("Nama belum valid.");
+  return;
+ }
+
+ if(!/^(\+62|62|0)8[0-9]{7,12}$/.test(wa)){
+  alert("Nomor WhatsApp belum valid.");
+  return;
+ }
+
+ if(alamat.length<10){
+  alert("Alamat terlalu singkat.");
+  return;
+ }
+
+ if(!Number.isFinite(jarak)||jarak<0||jarak>10){
+  alert("Jarak harus antara 0 sampai 10 km.");
+  return;
+ }
 
  tombol.disabled=true;
  pesan.textContent="Sedang memproses pesanan...";
 
  try{
-  const {data:ongkir,error:errOngkir}=await db.rpc("hitung_ongkir",{p_jarak_km:jarak});
+  const {data:ongkir,error:errOngkir}=await db.rpc(
+   "hitung_ongkir",
+   {p_jarak_km:jarak}
+  );
+
   if(errOngkir)throw errOngkir;
-  if(ongkir===null||Number(ongkir)<0)throw new Error("Jarak di luar jangkauan pengantaran.");
+
+  if(ongkir===null||Number(ongkir)<0){
+   throw new Error("Jarak di luar jangkauan pengantaran.");
+  }
 
   const {data,error}=await db.rpc("buat_pesanan",{
    p_nama:nama,
@@ -207,16 +352,25 @@ async function checkout(){
    p_jarak_km:jarak,
    p_items:items
   });
+
   if(error)throw error;
 
-  pesan.textContent="Pesanan berhasil dibuat!\nNomor pesanan:\n"+(data||[]).join("\n")+
+  const ids=Array.isArray(data)?data:[data];
+
+  pesan.textContent=
+   "Pesanan berhasil dibuat!\n"+
+   "Nomor pesanan:\n"+
+   ids.join("\n")+
    "\n\nTotal ongkir: "+rupiah(ongkir)+
    "\nSimpan nomor pesanan untuk mengecek status pesanan.";
+
   keranjang={};
   gambarKeranjang();
   await muatKatalog();
+
  }catch(e){
-  pesan.textContent="Pesanan belum berhasil: "+(e.message||"Terjadi kesalahan.");
+  pesan.textContent="Pesanan belum berhasil: "+
+   (e.message||"Terjadi kesalahan.");
  }finally{
   tombol.disabled=false;
  }
@@ -225,5 +379,4 @@ async function checkout(){
 muatKatalog();
 </script>
 </body>
-  </html>
-  
+</html>
