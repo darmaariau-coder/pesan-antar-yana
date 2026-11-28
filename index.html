@@ -11,21 +11,27 @@
 body{margin:0;font-family:Arial,sans-serif;background:#f3f5f7;color:#222}
 header{background:#087e58;color:white;padding:24px 16px;text-align:center}
 header h1{margin:0 0 7px}
-main{max-width:650px;margin:auto;padding:15px}
+main{max-width:700px;margin:auto;padding:15px}
 section{background:white;padding:16px;margin:12px 0;border-radius:12px}
 h2{font-size:19px;margin-top:0}
 .product{border-bottom:1px solid #eee;padding:12px 0}
 .product:last-child{border:0}
 .price{color:#087e58;font-weight:bold;margin:6px 0}
-button{background:#087e58;color:white;border:0;border-radius:8px;padding:11px 15px;font-weight:bold;cursor:pointer}
+button{background:#087e58;color:white;border:0;border-radius:8px;padding:11px 15px;font-weight:bold;cursor:pointer;margin:3px}
 button:disabled{opacity:.5}
-input{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #ccc;border-radius:8px;font-size:16px}
+input,select{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #ccc;border-radius:8px;font-size:16px}
 .qty{display:flex;align-items:center;gap:12px;margin-top:8px}
 .qty button{padding:6px 13px}
 .muted{color:#666;font-size:13px}
 .total{font-size:20px;font-weight:bold}
 #pesan,#hasilStatus{white-space:pre-wrap;font-size:14px;line-height:1.7}
 .status-card{background:#f0f8f4;padding:12px;border-radius:8px;margin-top:10px}
+.admin-box{background:#f0f8f4;padding:12px;border-radius:10px;margin-top:10px}
+.admin-item{border-bottom:1px solid #ddd;padding:12px 0}
+.danger{background:#b83232}
+.secondary{background:#555}
+.hidden{display:none}
+.small{font-size:13px}
 </style>
 </head>
 <body>
@@ -77,6 +83,64 @@ input{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #ccc;border-rad
 <div id="pesan"></div>
 </section>
 
+<section>
+<h2>Admin Pesan Antar Yana</h2>
+<button id="tombolLogin" onclick="tampilkanLogin()">Login Admin</button>
+
+<div id="panelLogin" class="hidden admin-box">
+<label>Email admin</label>
+<input id="emailAdmin" type="email" placeholder="Email akun admin">
+<label>Password</label>
+<input id="passwordAdmin" type="password" placeholder="Password akun admin">
+<button onclick="loginAdmin()">Masuk</button>
+<div id="hasilLogin" class="small"></div>
+</div>
+
+<div id="dashboardAdmin" class="hidden">
+<div class="admin-box">
+<b>Dashboard Admin</b>
+<p class="muted">Kelola produk Pesan Antar Yana di sini.</p>
+<button class="secondary" onclick="muatAdmin()">Muat Ulang Data</button>
+<button class="danger" onclick="logoutAdmin()">Keluar Admin</button>
+</div>
+
+<div class="admin-box">
+<h3 id="judulForm">Tambah Produk</h3>
+
+<label>Nama produk</label>
+<input id="adminNama" placeholder="Contoh: Ikan lele">
+
+<label>Harga (Rupiah)</label>
+<input id="adminHarga" type="number" min="0" placeholder="Contoh: 28000">
+
+<label>Stok</label>
+<input id="adminStok" type="number" min="0" placeholder="Contoh: 20">
+
+<label>Toko</label>
+<select id="adminPedagang">
+<option value="">Pilih toko (boleh kosong)</option>
+</select>
+
+<label>URL foto produk (opsional)</label>
+<input id="adminFoto" type="url" placeholder="https://...">
+
+<label>
+<input id="adminAktif" type="checkbox" checked style="width:auto">
+ Produk aktif dan tampil di katalog
+</label>
+
+<button onclick="simpanProduk()">Simpan Produk</button>
+<button class="secondary" onclick="resetForm()">Batal / Produk Baru</button>
+<div id="hasilAdmin" class="small"></div>
+</div>
+
+<div class="admin-box">
+<h3>Daftar Produk</h3>
+<div id="daftarAdmin">Memuat data produk...</div>
+</div>
+</div>
+</section>
+
 </main>
 
 <script>
@@ -90,6 +154,9 @@ const db = window.supabase.createClient(
 
 let produk = [];
 let keranjang = {};
+let produkAdmin = [];
+let tokoAdmin = [];
+let editProdukId = null;
 
 function rupiah(n){
  return new Intl.NumberFormat("id-ID",{
@@ -151,7 +218,7 @@ async function muatKatalog(){
  });
 }
 
-// TAMBAH PRODUK
+// TAMBAH PRODUK KE KERANJANG
 function tambah(id){
  const p=produk.find(x=>x.produk_id===id);
  if(!p)return;
@@ -233,7 +300,6 @@ function gambarKeranjang(){
 async function cekStatus(){
  const tombol=document.getElementById("tombolCek");
  const hasil=document.getElementById("hasilStatus");
-
  const id=document.getElementById("nomorPesanan").value.trim();
 
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)){
@@ -245,10 +311,7 @@ async function cekStatus(){
  hasil.textContent="Sedang memeriksa pesanan...";
 
  try{
-  const {data,error}=await db.rpc("cek_pesanan",{
-   p_id:id
-  });
-
+  const {data,error}=await db.rpc("cek_pesanan",{p_id:id});
   if(error)throw error;
 
   if(!data||data.length===0){
@@ -290,7 +353,7 @@ async function cekStatus(){
  }
 }
 
-// PEMBUATAN PESANAN
+// CHECKOUT
 async function checkout(){
  const tombol=document.getElementById("checkout");
  const pesan=document.getElementById("pesan");
@@ -305,29 +368,14 @@ async function checkout(){
   jumlah:jumlah
  }));
 
- if(!items.length){
-  alert("Keranjang masih kosong.");
-  return;
- }
-
- if(nama.length<2){
-  alert("Nama belum valid.");
-  return;
- }
-
+ if(!items.length){alert("Keranjang masih kosong.");return;}
+ if(nama.length<2){alert("Nama belum valid.");return;}
  if(!/^(\+62|62|0)8[0-9]{7,12}$/.test(wa)){
-  alert("Nomor WhatsApp belum valid.");
-  return;
+  alert("Nomor WhatsApp belum valid.");return;
  }
-
- if(alamat.length<10){
-  alert("Alamat terlalu singkat.");
-  return;
- }
-
+ if(alamat.length<10){alert("Alamat terlalu singkat.");return;}
  if(!Number.isFinite(jarak)||jarak<0||jarak>10){
-  alert("Jarak harus antara 0 sampai 10 km.");
-  return;
+  alert("Jarak harus antara 0 sampai 10 km.");return;
  }
 
  tombol.disabled=true;
@@ -335,12 +383,10 @@ async function checkout(){
 
  try{
   const {data:ongkir,error:errOngkir}=await db.rpc(
-   "hitung_ongkir",
-   {p_jarak_km:jarak}
+   "hitung_ongkir",{p_jarak_km:jarak}
   );
 
   if(errOngkir)throw errOngkir;
-
   if(ongkir===null||Number(ongkir)<0){
    throw new Error("Jarak di luar jangkauan pengantaran.");
   }
@@ -369,14 +415,277 @@ async function checkout(){
   await muatKatalog();
 
  }catch(e){
-  pesan.textContent="Pesanan belum berhasil: "+
-   (e.message||"Terjadi kesalahan.");
+  pesan.textContent="Pesanan belum berhasil: "+(e.message||"Terjadi kesalahan.");
  }finally{
   tombol.disabled=false;
  }
 }
 
+// TAMPILKAN FORM LOGIN
+function tampilkanLogin(){
+ document.getElementById("panelLogin").classList.toggle("hidden");
+}
+
+// LOGIN ADMIN
+async function loginAdmin(){
+ const hasil=document.getElementById("hasilLogin");
+ const email=document.getElementById("emailAdmin").value.trim();
+ const password=document.getElementById("passwordAdmin").value;
+
+ if(!email||!password){
+  hasil.textContent="Isi email dan password terlebih dahulu.";
+  return;
+ }
+
+ hasil.textContent="Sedang masuk...";
+
+ const {data,error}=await db.auth.signInWithPassword({
+  email:email,
+  password:password
+ });
+
+ if(error){
+  hasil.textContent="Login gagal: "+error.message;
+  return;
+ }
+
+ await bukaDashboard();
+}
+
+// BUKA DASHBOARD ADMIN
+async function bukaDashboard(){
+ document.getElementById("panelLogin").classList.add("hidden");
+ document.getElementById("tombolLogin").classList.add("hidden");
+ document.getElementById("dashboardAdmin").classList.remove("hidden");
+
+ await muatAdmin();
+}
+
+// MEMUAT PRODUK DAN TOKO ADMIN
+async function muatAdmin(){
+ const daftar=document.getElementById("daftarAdmin");
+ const hasil=document.getElementById("hasilAdmin");
+ daftar.textContent="Memuat data...";
+
+ const {data:produkData,error:produkError}=await db
+  .from("produk")
+  .select("id,pedagang_id,nama_produk,harga,stok,foto_url,aktif")
+  .order("nama_produk");
+
+ if(produkError){
+  daftar.textContent="Tidak bisa membaca produk: "+produkError.message;
+  hasil.textContent="Pastikan akun ini memiliki izin admin.";
+  return;
+ }
+
+ const {data:tokoData,error:tokoError}=await db
+  .from("pedagang")
+  .select("id,nama_toko")
+  .order("nama_toko");
+
+ if(tokoError){
+  daftar.textContent="Tidak bisa membaca toko: "+tokoError.message;
+  return;
+ }
+
+ produkAdmin=produkData||[];
+ tokoAdmin=tokoData||[];
+
+ const pilihan=document.getElementById("adminPedagang");
+ pilihan.innerHTML='<option value="">Pilih toko (boleh kosong)</option>';
+
+ tokoAdmin.forEach(t=>{
+  const opt=document.createElement("option");
+  opt.value=t.id;
+  opt.textContent=t.nama_toko;
+  pilihan.appendChild(opt);
+ });
+
+ tampilkanDaftarAdmin();
+ hasil.textContent="Data berhasil dimuat.";
+}
+
+// TAMPILKAN DAFTAR PRODUK ADMIN
+function tampilkanDaftarAdmin(){
+ const area=document.getElementById("daftarAdmin");
+ area.innerHTML="";
+
+ if(!produkAdmin.length){
+  area.textContent="Belum ada produk.";
+  return;
+ }
+
+ produkAdmin.forEach(p=>{
+  const div=document.createElement("div");
+  div.className="admin-item";
+
+  const nama=document.createElement("b");
+  nama.textContent=p.nama_produk;
+
+  const info=document.createElement("p");
+  info.className="small";
+  info.textContent=
+   rupiah(p.harga)+" | Stok: "+(p.stok??0)+
+   " | "+(p.aktif?"Aktif":"Tidak aktif");
+
+  const toko=document.createElement("p");
+  toko.className="muted";
+  const t=tokoAdmin.find(x=>x.id===p.pedagang_id);
+  toko.textContent="Toko: "+(t?t.nama_toko:"Belum dipilih");
+
+  const edit=document.createElement("button");
+  edit.textContent="Edit";
+  edit.onclick=()=>isiFormEdit(p.id);
+
+  const hapus=document.createElement("button");
+  hapus.textContent="Hapus";
+  hapus.className="danger";
+  hapus.onclick=()=>hapusProduk(p.id);
+
+  div.append(nama,info,toko,edit,hapus);
+  area.appendChild(div);
+ });
+}
+
+// ISI FORM EDIT
+function isiFormEdit(id){
+ const p=produkAdmin.find(x=>x.id===id);
+ if(!p)return;
+
+ editProdukId=id;
+ document.getElementById("judulForm").textContent="Edit Produk";
+ document.getElementById("adminNama").value=p.nama_produk;
+ document.getElementById("adminHarga").value=p.harga;
+ document.getElementById("adminStok").value=p.stok??0;
+ document.getElementById("adminPedagang").value=p.pedagang_id||"";
+ document.getElementById("adminFoto").value=p.foto_url||"";
+ document.getElementById("adminAktif").checked=p.aktif!==false;
+
+ document.getElementById("hasilAdmin").textContent=
+  "Sedang mengedit: "+p.nama_produk;
+
+ document.getElementById("judulForm").scrollIntoView({
+  behavior:"smooth",block:"center"
+ });
+}
+
+// RESET FORM
+function resetForm(){
+ editProdukId=null;
+ document.getElementById("judulForm").textContent="Tambah Produk";
+ document.getElementById("adminNama").value="";
+ document.getElementById("adminHarga").value="";
+ document.getElementById("adminStok").value="";
+ document.getElementById("adminPedagang").value="";
+ document.getElementById("adminFoto").value="";
+ document.getElementById("adminAktif").checked=true;
+ document.getElementById("hasilAdmin").textContent="";
+}
+
+// SIMPAN PRODUK
+async function simpanProduk(){
+ const hasil=document.getElementById("hasilAdmin");
+ const nama=document.getElementById("adminNama").value.trim();
+ const harga=Number(document.getElementById("adminHarga").value);
+ const stok=Number(document.getElementById("adminStok").value);
+ const pedagang=document.getElementById("adminPedagang").value||null;
+ const foto=document.getElementById("adminFoto").value.trim();
+ const aktif=document.getElementById("adminAktif").checked;
+
+ if(nama.length<2){
+  hasil.textContent="Nama produk minimal 2 karakter.";
+  return;
+ }
+
+ if(!Number.isFinite(harga)||harga<0){
+  hasil.textContent="Harga tidak valid.";
+  return;
+ }
+
+ if(!Number.isInteger(stok)||stok<0){
+  hasil.textContent="Stok harus berupa angka bulat minimal 0.";
+  return;
+ }
+
+ const dataProduk={
+  nama_produk:nama,
+  harga:harga,
+  stok:stok,
+  pedagang_id:pedagang,
+  foto_url:foto||null,
+  aktif:aktif
+ };
+
+ hasil.textContent="Sedang menyimpan...";
+
+ let hasilSimpan;
+
+ if(editProdukId){
+  hasilSimpan=await db.from("produk")
+   .update(dataProduk)
+   .eq("id",editProdukId);
+ }else{
+  hasilSimpan=await db.from("produk")
+   .insert(dataProduk);
+ }
+
+ if(hasilSimpan.error){
+  hasil.textContent="Gagal menyimpan: "+hasilSimpan.error.message;
+  return;
+ }
+
+ hasil.textContent="Produk berhasil disimpan!";
+ resetForm();
+ await muatAdmin();
+ await muatKatalog();
+}
+
+// HAPUS PRODUK
+async function hapusProduk(id){
+ const p=produkAdmin.find(x=>x.id===id);
+ if(!p)return;
+
+ if(!confirm("Yakin ingin menghapus produk "+p.nama_produk+"?"))return;
+
+ const {error}=await db.from("produk").delete().eq("id",id);
+
+ if(error){
+  document.getElementById("hasilAdmin").textContent=
+   "Gagal menghapus: "+error.message;
+  return;
+ }
+
+ document.getElementById("hasilAdmin").textContent=
+  "Produk berhasil dihapus.";
+
+ if(editProdukId===id)resetForm();
+
+ await muatAdmin();
+ await muatKatalog();
+}
+
+// LOGOUT ADMIN
+async function logoutAdmin(){
+ await db.auth.signOut();
+
+ document.getElementById("dashboardAdmin").classList.add("hidden");
+ document.getElementById("tombolLogin").classList.remove("hidden");
+ document.getElementById("panelLogin").classList.add("hidden");
+ document.getElementById("passwordAdmin").value="";
+ resetForm();
+}
+
+// PERIKSA SESI LOGIN SAAT HALAMAN DIBUKA
+async function periksaSesiAdmin(){
+ const {data}=await db.auth.getSession();
+
+ if(data.session){
+  await bukaDashboard();
+ }
+}
+
 muatKatalog();
+periksaSesiAdmin();
 </script>
 </body>
 </html>
